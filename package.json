@@ -1,0 +1,24 @@
+{
+  "name": "dns-server",
+  "version": "1.0.0",
+  "description": "",
+  "main": "src/server.ts",
+  "scripts": {
+    "dev": "nodemon -L -e ts,js --exec ts-node -r tsconfig-paths/register ./src/index.ts",
+    "bundev": "bun ./src/index.ts",
+    "lint": "eslint . --ext .ts",
+    "format": "prettier --write .",
+    "build": "tsc && tsc-alias",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/node": "^25.3.3",
+    "eslint": "^10.0.2",
+    "nodemon": "^3.1.14",
+    "prettier": "^3.8.1",
+    "typescript": "^5.9.3"
+  }
+}
