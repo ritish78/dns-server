@@ -6,6 +6,26 @@ import DNSAnswer, { IDNSAnswer } from "./dns/answer";
 const udpSocket: dgram.Socket = dgram.createSocket("udp4");
 udpSocket.bind(2053, "127.0.0.1");
 
+const handleUpstream = (buffer: Buffer, resolver: string): Promise<Buffer> => {
+  return new Promise((resolve, reject) => {
+    const [url, port] = resolver.split(":");
+
+    const upstreamSocket: dgram.Socket = dgram.createSocket("udp4");
+
+    upstreamSocket.send(buffer, Number(port), url);
+
+    upstreamSocket.on("message", (response) => {
+      upstreamSocket.close();
+      resolve(response);
+    });
+
+    upstreamSocket.on("error", (response) => {
+      upstreamSocket.close();
+      reject(response);
+    });
+  });
+};
+
 udpSocket.on("message", (data: Buffer, remoteAddress: dgram.RemoteInfo) => {
   try {
     console.log(`[${Date.now()}] - Received data from ${remoteAddress.address}:${remoteAddress.port}`);
@@ -31,19 +51,33 @@ udpSocket.on("message", (data: Buffer, remoteAddress: dgram.RemoteInfo) => {
 
     const question = DNSQuestion.encode(parsedQuestions);
 
-    const parsedAnswers: IDNSAnswer[] = parsedQuestions.map((question) => ({
-      name: question.name,
-      className: question.dnsClass,
-      type: question.type,
-      ttl: 60,
-      data: "\x08\x08\x08\x08",
-    }));
+    const providedResolver = process.argv.includes("--resolver")
+      ? process.argv[process.argv.indexOf("--resolver") + 1]
+      : null;
 
-    const answer = DNSAnswer.encode(parsedAnswers);
+    if (providedResolver) {
+      handleUpstream(data, providedResolver)
+        .then((response) => {
+          udpSocket.send(response, remoteAddress.port, remoteAddress.address);
+        })
+        .catch((error) => {
+          console.log("Error occurred while forwarding to upstream resolver:", error);
+        });
+    } else {
+      const parsedAnswers: IDNSAnswer[] = parsedQuestions.map((question) => ({
+        name: question.name,
+        className: question.dnsClass,
+        type: question.type,
+        ttl: 60,
+        data: "\x08\x08\x08\x08",
+      }));
 
-    const response = Buffer.concat([header, question, answer]);
+      const answer = DNSAnswer.encode(parsedAnswers);
 
-    udpSocket.send(response, remoteAddress.port, remoteAddress.address);
+      const response = Buffer.concat([header, question, answer]);
+
+      udpSocket.send(response, remoteAddress.port, remoteAddress.address);
+    }
   } catch (error) {
     console.log("Error occurred while sending data: ", error);
   }
