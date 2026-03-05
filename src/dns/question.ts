@@ -42,27 +42,46 @@ class DNSQuestion {
   }
 
   static decode(buffer: Buffer, offset: number): { questions: IDNSQuestion[]; offset: number } {
-    let name = [];
-    let currentOffset = offset;
+    let { name, offset: currentOffset } = parseName(buffer, offset);
 
-    while (true) {
-      const labelLength = buffer.readUInt8(currentOffset);
-      currentOffset++;
-
-      if (labelLength === 0) break;
-
-      const label = buffer.subarray(currentOffset, currentOffset + labelLength).toString("ascii");
-      name.push(label);
-
-      currentOffset += labelLength;
-    }
-
-    const fullName = name.join(".");
     const type = buffer.readInt16BE(currentOffset);
     const dnsClass = buffer.readInt16BE(currentOffset + 2);
 
-    return { questions: [{ name: fullName, type, dnsClass }], offset: currentOffset + 4 };
+    return { questions: [{ name, type, dnsClass }], offset: currentOffset + 4 };
   }
 }
+const parseName = (buffer: Buffer, offset: number): { name: string; offset: number } => {
+  let currentOffset = offset;
+  let labels: string[] = [];
+  let jumped = false;
+  let finalOffset = offset;
+
+  while (true) {
+    const labelLength = buffer.readUInt8(currentOffset);
+    currentOffset++;
+
+    if ((labelLength & 0xc0) === 0xc0) {
+      const pointerOffset = ((labelLength & 0x3f) << 8) | buffer.readUInt8(currentOffset);
+
+      if (!jumped) {
+        finalOffset = currentOffset + 1; //Resuming after the pointer
+      }
+      currentOffset = pointerOffset;
+      jumped = true;
+    } else if (labelLength === 0) {
+      if (!jumped) {
+        finalOffset = currentOffset;
+      }
+
+      break;
+    } else {
+      const label = buffer.subarray(currentOffset, currentOffset + labelLength).toString("ascii");
+      labels.push(label);
+      currentOffset += labelLength;
+    }
+  }
+
+  return { name: labels.join("."), offset: finalOffset };
+};
 
 export default DNSQuestion;
