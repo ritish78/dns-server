@@ -40,6 +40,29 @@ class DNSQuestion {
       }),
     );
   }
+
+  static decode(buffer: Buffer, offset: number): { questions: IDNSQuestion[]; offset: number } {
+    let name = [];
+    let currentOffset = offset;
+
+    while (true) {
+      const labelLength = buffer.readUInt8(currentOffset);
+      currentOffset++;
+
+      if (labelLength === 0) break;
+
+      const label = buffer.subarray(currentOffset, currentOffset + labelLength).toString("ascii");
+      name.push(label);
+
+      currentOffset += labelLength;
+    }
+
+    const fullName = name.join(".");
+    const type = buffer.readInt16BE(currentOffset);
+    const dnsClass = buffer.readInt16BE(currentOffset + 2);
+
+    return { questions: [{ name: fullName, type, dnsClass }], offset: currentOffset + 4 };
+  }
 }
 
 export default DNSQuestion;
